@@ -5,21 +5,21 @@
 
 <!-- works:start -->
 <p>
-<a href="https://github.com/DRAG0NM/Pare"><picture>
+<a href="https://github.com/DRAG0NM/astro-theme-interleaf"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/work-1-dark.svg">
-  <img src="assets/work-1-light.svg" alt="Pare — AI disk investigator for Windows" width="840">
+  <img src="assets/work-1-light.svg" alt="astro-theme-interleaf — multilingual Astro blog theme for quiet reading" width="840">
+</picture></a><br>
+<a href="https://github.com/DRAG0NM/Pare"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/work-2-dark.svg">
+  <img src="assets/work-2-light.svg" alt="Pare — AI disk investigator for Windows" width="840">
 </picture></a><br>
 <a href="https://github.com/DRAG0NM/Pare-DSH"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/work-2-dark.svg">
-  <img src="assets/work-2-light.svg" alt="Pare-DSH — pare's AI disk investigation inside DeepSeek Harness: read-only…" width="840">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/work-3-dark.svg">
+  <img src="assets/work-3-light.svg" alt="Pare-DSH — pare's AI disk investigation inside DeepSeek Harness: read-only…" width="840">
 </picture></a><br>
 <a href="https://github.com/DRAG0NM/Matlab-DSH"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/work-3-dark.svg">
-  <img src="assets/work-3-light.svg" alt="Matlab-DSH — run MATLAB locally (MATLAB / GNU Octave) or in your signed-in…" width="840">
-</picture></a><br>
-<a href="https://github.com/DRAG0NM/Protean-DSH"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/work-4-dark.svg">
-  <img src="assets/work-4-light.svg" alt="Protean-DSH — circuit design as data: a schematic" width="840">
+  <img src="assets/work-4-light.svg" alt="Matlab-DSH — run MATLAB locally (MATLAB / GNU Octave) or in your signed-in…" width="840">
 </picture></a><br>
 <a href="https://drablog.pages.dev/"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/work-5-dark.svg">
