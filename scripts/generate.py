@@ -29,10 +29,10 @@ LEFT, RIGHT = 40, 800
 THEMES = {
     "light": dict(bg="#f6f5f2", ink="#171614", ink2="#43423f", ink3="#646360", ink4="#81807d",
                   accent="#c53443", fibre="#171614", fibre_op=0.028,
-                  rain="#171614", rain_drop_op=0.52, rain_core_op=0.16, rain_bleed_op=0.085, rain_ring_op=0.095),
+                  rain="#171614", rain_in_op=0.58, rain_core_op=0.20, rain_bleed_op=0.095, rain_ring_op=0.105),
     "dark": dict(bg="#0c0b08", ink="#d8d7d5", ink2="#9f9e9c", ink3="#727170", ink4="#81807e",
                  accent="#944a4b", fibre="#d8d7d5", fibre_op=0.03,
-                 rain="#d8d7d5", rain_drop_op=0.38, rain_core_op=0.12, rain_bleed_op=0.065, rain_ring_op=0.075),
+                 rain="#d8d7d5", rain_in_op=0.44, rain_core_op=0.15, rain_bleed_op=0.075, rain_ring_op=0.085),
 }
 
 SERIF = "'STIX','Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif"
@@ -211,83 +211,113 @@ def _organic_blot_path(seed, rx=22, ry=17, lobes=10, irregularity=0.19):
     return "".join(cmds)
 
 
-INK_CSS = """
-.r-drop{animation:rainFall 10s infinite;opacity:0}
-.r-core{animation:rainCore 10s infinite;opacity:0}
-.r-bleed{animation:rainBleed 10s infinite;opacity:0}
-.r-ring{animation:rainRing 10s infinite;opacity:0}
-@keyframes rainFall{
-  0%,6%{opacity:0;transform:translate(0px,-92px) scale(.72,.88)}
-  10%{opacity:1;transform:translate(0px,-84px) scale(.82,1.18)}
-  17%{opacity:.95;transform:translate(0px,-2px) scale(.76,1.35);animation-timing-function:cubic-bezier(.55,0,1,.45)}
-  18.5%{opacity:.78;transform:translate(0px,0px) scale(1.22,.42)}
-  20%,100%{opacity:0;transform:translate(0px,0px) scale(1.3,.3)}
-}
-@keyframes rainCore{
-  0%,17.5%{opacity:0;transform:scale(.12)}
-  20%{opacity:1;transform:scale(.38);animation-timing-function:cubic-bezier(.16,1,.3,1)}
-  36%{opacity:.68;transform:scale(1.08);animation-timing-function:ease-out}
-  56%{opacity:.16;transform:scale(1.28)}
-  68%,100%{opacity:0;transform:scale(1.34)}
-}
-@keyframes rainBleed{
-  0%,19%{opacity:0;transform:scale(.18)}
-  24%{opacity:1;transform:scale(.62);animation-timing-function:cubic-bezier(.14,1,.28,1)}
-  44%{opacity:.54;transform:scale(1.42);animation-timing-function:ease-out}
-  66%,100%{opacity:0;transform:scale(1.68)}
-}
-@keyframes rainRing{
-  0%,20%{opacity:0;transform:scale(.2)}
-  25%{opacity:1;transform:scale(.72);animation-timing-function:cubic-bezier(.14,1,.28,1)}
-  48%{opacity:.42;transform:scale(1.52);animation-timing-function:ease-out}
-  68%,100%{opacity:0;transform:scale(1.74)}
-}
-@media (prefers-reduced-motion:reduce){.ink-rain{display:none}}
-"""
+def _build_ink_css():
+    """Generate C1-smooth linear-sampled keyframes: zero velocity jumps, zero mid-bloom stall.
+
+    Physical perspective: overhead view looking straight down at flat rice paper.
+    Each drop zooms inward from the viewer (large & faint -> crisp pinprick on paper),
+    then spreads seamlessly by capillary diffusion into paper fibers and fades away.
+    """
+    def frames(stops):
+        return "".join(f"{pct:.1f}%{{opacity:{op:.3f};transform:{tf}}}" for pct, op, tf in stops)
+
+    # 1) Incoming drop along Z-axis (camera -> paper): shrinks & sharpens smoothly to contact,
+    # holding peak darkness right into impact so it melts cleanly into the blooming core
+    in_stops = []
+    for k in range(13):
+        u = k / 12
+        pct = u * 12.2
+        s = 2.55 * max(0.0, 1 - u / 0.84) ** 1.85 + 0.22
+        if u < 0.70:
+            op = math.sin((u / 0.70) * (math.pi / 2)) ** 1.5
+        else:
+            op = 0.5 * (1.0 + math.cos(math.pi * ((u - 0.70) / 0.30))) ** 1.1
+        in_stops.append((pct, op, f"scale({s:.3f})"))
+    in_stops.append((100.0, 0.0, "scale(0.220)"))
+
+    # Helper for unbroken monotonic capillary spread + smooth asymmetric fade (no mid-curve hitch)
+    def bloom_stops(t0, t1, s0, s1, power, peak_u=0.14):
+        stops = [(0.0, 0.0, f"scale({s0:.3f})")]
+        if t0 > 0:
+            stops.append((t0, 0.0, f"scale({s0:.3f})"))
+        steps = 18
+        for k in range(1, steps + 1):
+            u = k / steps
+            pct = t0 + (t1 - t0) * u
+            s = s0 + (s1 - s0) * (1.0 - (1.0 - u) ** power)
+            if u <= peak_u:
+                op = math.sin((u / peak_u) * (math.pi / 2))
+            else:
+                v = (u - peak_u) / (1.0 - peak_u)
+                op = 0.5 * (1.0 + math.cos(math.pi * v)) ** 1.25
+            stops.append((pct, op, f"scale({s:.3f})"))
+        stops.append((100.0, 0.0, f"scale({s1:.3f})"))
+        return stops
+
+    core_stops = bloom_stops(8.0, 58.0, 0.16, 1.40, power=2.25, peak_u=0.09)
+    bleed_stops = bloom_stops(9.0, 66.0, 0.18, 1.72, power=2.1, peak_u=0.14)
+    ring_stops = bloom_stops(10.0, 68.0, 0.22, 1.80, power=2.0, peak_u=0.16)
+
+    return (
+        ".r-in{animation:rainIn 10s linear infinite;opacity:0}"
+        ".r-core{animation:rainCore 10s linear infinite;opacity:0}"
+        ".r-bleed{animation:rainBleed 10s linear infinite;opacity:0}"
+        ".r-ring{animation:rainRing 10s linear infinite;opacity:0}"
+        f"@keyframes rainIn{{{frames(in_stops)}}}"
+        f"@keyframes rainCore{{{frames(core_stops)}}}"
+        f"@keyframes rainBleed{{{frames(bleed_stops)}}}"
+        f"@keyframes rainRing{{{frames(ring_stops)}}}"
+        "@media (prefers-reduced-motion:reduce){.ink-rain{display:none}}"
+    )
+
+
+INK_CSS = _build_ink_css()
 
 
 def ink_drop_defs():
     return (
+        '<filter id="ink-bead" x="-100%" y="-100%" width="300%" height="300%">'
+        '<feGaussianBlur stdDeviation="0.9"/></filter>'
         '<filter id="ink-soft" x="-80%" y="-80%" width="260%" height="260%">'
-        '<feGaussianBlur stdDeviation="1.4"/></filter>'
+        '<feGaussianBlur stdDeviation="1.5"/></filter>'
         '<filter id="ink-wash" x="-100%" y="-100%" width="300%" height="300%">'
-        '<feGaussianBlur stdDeviation="3.4"/></filter>'
+        '<feGaussianBlur stdDeviation="3.6"/></filter>'
     )
 
 
-# (cx, cy, scale, duration_s, delay_s, rotation_deg, seed) — sparse rain across the full 840x1076 paper
+# (cx, cy, scale, duration_s, delay_s, rotation_deg, seed) — sparse overhead rain across 840x1076
 RAIN_DROPS = [
-    (524, 118, 1.05, 9.6, -1.6, -8, 41),     # header open sky (mid-fall at t=0)
-    (360, 152, 0.72, 11.4, -6.4, 22, 53),    # header lower-mid
-    (808, 266, 0.85, 10.8, -3.2, -16, 67),   # right margin beside Works (blooming at t=0)
-    (32,  352, 0.78, 12.2, -8.8, 14, 71),    # left margin between Works & blog
-    (412, 418, 0.90, 9.8, -5.0, 28, 83),     # open center above Upstream divider
-    (814, 514, 0.76, 11.6, -2.5, -24, 97),   # calm right margin beside Upstream
-    (184, 696, 1.00, 10.4, -4.1, 10, 109),   # open sky above Commits Jul–Sep curve
-    (526, 796, 0.68, 12.8, -9.6, -12, 127),  # quiet gutter between Commits & Languages
-    (266, 942, 0.96, 10.2, -7.2, 19, 139),   # open left sky above Stars curve
-    (798, 998, 0.78, 11.8, -0.9, -20, 151),  # calm right margin above footer
-    (112, 1030, 0.66, 13.2, -5.8, 34, 163),  # calm left margin near footer
+    (524, 118, 1.05, 9.6, -0.6, -8, 41),     # header open sky (approaching at t=0)
+    (360, 152, 0.72, 11.4, -4.8, 22, 53),    # header lower-mid
+    (808, 266, 0.85, 10.8, -2.4, -16, 67),   # right margin beside Works (blooming at t=0)
+    (32,  352, 0.78, 12.2, -7.8, 14, 71),    # left margin between Works & blog
+    (412, 418, 0.90, 9.8, -3.5, 28, 83),     # open center above Upstream divider
+    (814, 514, 0.76, 11.6, -1.9, -24, 97),   # calm right margin beside Upstream
+    (184, 696, 1.00, 10.4, -6.2, 10, 109),   # open sky above Commits Jul–Sep curve
+    (526, 796, 0.68, 12.8, -9.2, -12, 127),  # quiet gutter between Commits & Languages
+    (266, 942, 0.96, 10.2, -2.9, 19, 139),   # open left sky above Stars curve
+    (798, 998, 0.78, 11.8, -0.4, -20, 151),  # calm right margin above footer
+    (112, 1030, 0.66, 13.2, -5.2, 34, 163),  # calm left margin near footer
 ]
 
 
 def ink_rain_layer(th):
     col = th["rain"]
-    drop_d = "M0 -13 C1.6 -8.4 3.0 -4.8 3.0 -1.9 C3.0 0.6 1.7 2.2 0 2.2 C-1.7 2.2 -3.0 0.6 -3.0 -1.9 C-3.0 -4.8 -1.6 -8.4 0 -13 Z"
     parts = ['<g class="ink-rain">']
     for cx, cy, sc, dur, delay, rot, seed in RAIN_DROPS:
-        core_d = _organic_blot_path(seed, rx=18, ry=12, lobes=10, irregularity=0.22)
-        bleed_d = _organic_blot_path(seed + 17, rx=26, ry=17, lobes=12, irregularity=0.23)
-        ring_d = _organic_blot_path(seed + 31, rx=27, ry=17.5, lobes=12, irregularity=0.18)
+        core_d = _organic_blot_path(seed, rx=18, ry=13, lobes=10, irregularity=0.21)
+        bleed_d = _organic_blot_path(seed + 17, rx=26, ry=18.5, lobes=12, irregularity=0.22)
+        ring_d = _organic_blot_path(seed + 31, rx=27, ry=19, lobes=12, irregularity=0.17)
+        in_d = _organic_blot_path(seed + 7, rx=6.5, ry=6.1, lobes=9, irregularity=0.10)
         anim = f"animation-duration:{dur:.1f}s;animation-delay:{delay:.1f}s"
         parts.append(
             f'<g transform="translate({cx} {cy}) scale({sc:.2f})">'
             f'<g transform="rotate({rot})">'
             f'<g opacity="{th["rain_bleed_op"]}"><path class="r-bleed" style="{anim}" d="{bleed_d}" fill="{col}" filter="url(#ink-wash)"/></g>'
-            f'<g opacity="{th["rain_ring_op"]}"><path class="r-ring" style="{anim}" d="{ring_d}" fill="none" stroke="{col}" stroke-width="1.15" filter="url(#ink-soft)"/></g>'
+            f'<g opacity="{th["rain_ring_op"]}"><path class="r-ring" style="{anim}" d="{ring_d}" fill="none" stroke="{col}" stroke-width="1.1" filter="url(#ink-soft)"/></g>'
             f'<g opacity="{th["rain_core_op"]}"><path class="r-core" style="{anim}" d="{core_d}" fill="{col}" filter="url(#ink-soft)"/></g>'
+            f'<g opacity="{th["rain_in_op"]}"><path class="r-in" style="{anim}" d="{in_d}" fill="{col}" filter="url(#ink-bead)"/></g>'
             f'</g>'
-            f'<g opacity="{th["rain_drop_op"]}"><path class="r-drop" style="{anim}" d="{drop_d}" fill="{col}"/></g>'
             f'</g>'
         )
     parts.append('</g>')
