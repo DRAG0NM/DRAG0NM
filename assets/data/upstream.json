@@ -1,0 +1,139 @@
+{
+ "merged_prs": 7,
+ "merged_repos": [
+  {
+   "count": 1,
+   "name": "ros-perception/vision_opencv",
+   "stars": 673
+  },
+  {
+   "count": 2,
+   "name": "ros-controls/control_toolbox",
+   "stars": 180
+  },
+  {
+   "count": 1,
+   "name": "ros2/message_filters",
+   "stars": 121
+  },
+  {
+   "count": 1,
+   "name": "ros-perception/image_transport_plugins",
+   "stars": 79
+  },
+  {
+   "count": 1,
+   "name": "gazebosim/gz-cmake",
+   "stars": 34
+  },
+  {
+   "count": 1,
+   "name": "ros-perception/point_cloud_transport_plugins",
+   "stars": 8
+  }
+ ],
+ "open_prs": 22,
+ "open_repos": [
+  {
+   "count": 1,
+   "name": "AtsushiSakai/PythonRobotics",
+   "stars": 31201
+  },
+  {
+   "count": 1,
+   "name": "assimp/assimp",
+   "stars": 13411
+  },
+  {
+   "count": 3,
+   "name": "stack-of-tasks/pinocchio",
+   "stars": 3953
+  },
+  {
+   "count": 1,
+   "name": "eProsima/Fast-DDS",
+   "stars": 2976
+  },
+  {
+   "count": 1,
+   "name": "eclipse-cyclonedds/cyclonedds",
+   "stars": 1388
+  },
+  {
+   "count": 1,
+   "name": "ros-controls/ros2_control",
+   "stars": 1106
+  },
+  {
+   "count": 1,
+   "name": "ros-perception/image_pipeline",
+   "stars": 983
+  },
+  {
+   "count": 1,
+   "name": "ros-controls/ros2_controllers",
+   "stars": 888
+  },
+  {
+   "count": 1,
+   "name": "ros2/demos",
+   "stars": 662
+  },
+  {
+   "count": 1,
+   "name": "ros2/rviz",
+   "stars": 508
+  },
+  {
+   "count": 1,
+   "name": "ros2/rclpy",
+   "stars": 491
+  },
+  {
+   "count": 1,
+   "name": "ros-industrial/ros2_canopen",
+   "stars": 296
+  },
+  {
+   "count": 1,
+   "name": "ros-drivers/joystick_drivers",
+   "stars": 276
+  },
+  {
+   "count": 1,
+   "name": "ros-perception/laser_filters",
+   "stars": 233
+  },
+  {
+   "count": 1,
+   "name": "eProsima/Micro-XRCE-DDS-Agent",
+   "stars": 215
+  },
+  {
+   "count": 1,
+   "name": "eProsima/Fast-CDR",
+   "stars": 200
+  },
+  {
+   "count": 1,
+   "name": "ros2/geometry2",
+   "stars": 160
+  },
+  {
+   "count": 1,
+   "name": "ros/angles",
+   "stars": 68
+  },
+  {
+   "count": 1,
+   "name": "ros-visualization/rqt_image_view",
+   "stars": 31
+  },
+  {
+   "count": 1,
+   "name": "ros-visualization/rqt_tf_tree",
+   "stars": 16
+  }
+ ],
+ "total_repos": 26
+}

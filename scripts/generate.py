@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the hand-drawn profile SVGs (header, works, and one merged stats image).
+"""Generate the single merged hand-drawn profile SVG (light + dark).
 
 Python 3.11, standard library only.
 Env: GITHUB_TOKEN (required), PROFILE_USER (default DRAG0NM), INCLUDE_PRIVATE=1 (optional).
@@ -28,13 +28,16 @@ LEFT, RIGHT = 40, 800
 
 THEMES = {
     "light": dict(bg="#f6f5f2", ink="#171614", ink2="#43423f", ink3="#646360", ink4="#81807d",
-                  accent="#c53443", fibre="#171614", fibre_op=0.028),
+                  accent="#c53443", fibre="#171614", fibre_op=0.028,
+                  rain="#171614", rain_drop_op=0.52, rain_core_op=0.16, rain_bleed_op=0.085, rain_ring_op=0.095),
     "dark": dict(bg="#0c0b08", ink="#d8d7d5", ink2="#9f9e9c", ink3="#727170", ink4="#81807e",
-                 accent="#944a4b", fibre="#d8d7d5", fibre_op=0.03),
+                 accent="#944a4b", fibre="#d8d7d5", fibre_op=0.03,
+                 rain="#d8d7d5", rain_drop_op=0.38, rain_core_op=0.12, rain_bleed_op=0.065, rain_ring_op=0.075),
 }
 
 SERIF = "'STIX','Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif"
 SERIF_I = "'STIX-Italic','STIX','Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif"
+FONT_REG = FONT_ITA = ""
 
 
 def b64(name):
@@ -125,12 +128,10 @@ class Rough:
         return "".join(out)
 
 
-def smooth(pts, per=6):
-    """Monotone cubic (Fritsch-Carlson) through pts, sampled densely; never overshoots."""
-    n = len(pts)
-    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+def _monotone_slopes(xs, ys):
+    n = len(xs)
     d = [(ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]) for i in range(n - 1)]
-    m = [d[0]] + [0 if d[i - 1] * d[i] <= 0 else (d[i - 1] + d[i]) / 2 for i in range(1, n - 1)] + [d[-1]]
+    m = [d[0]] + [(d[i - 1] + d[i]) / 2 if d[i - 1] * d[i] > 0 else 0 for i in range(1, n - 1)] + [d[-1]]
     for i in range(n - 1):
         if d[i] == 0:
             m[i] = m[i + 1] = 0
@@ -139,19 +140,158 @@ def smooth(pts, per=6):
             r = math.hypot(a, b)
             if r > 3:
                 m[i], m[i + 1] = 3 * a / r * d[i], 3 * b / r * d[i]
+    return m
+
+
+def smooth(pts, per=6):
+    """Monotone cubic (Fritsch-Carlson) through pts, sampled densely; never overshoots."""
+    n = len(pts)
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    m = _monotone_slopes(xs, ys)
     out = []
     for i in range(n - 1):
         h = xs[i + 1] - xs[i]
         for j in range(per):
             t = j / per
-            h00, h10, h01, h11 = 2*t**3 - 3*t**2 + 1, t**3 - 2*t**2 + t, -2*t**3 + 3*t**2, t**3 - t**2
+            h00 = 2 * t ** 3 - 3 * t ** 2 + 1
+            h10 = t ** 3 - 2 * t ** 2 + t
+            h01 = -2 * t ** 3 + 3 * t ** 2
+            h11 = t ** 3 - t ** 2
             out.append((xs[i] + t * h, h00 * ys[i] + h10 * h * m[i] + h01 * ys[i + 1] + h11 * h * m[i + 1]))
     out.append(pts[-1])
     return out
 
 
+def smooth_bezier(pts):
+    """Exact monotone cubic SVG path string: steady, fluid, zero overshoot."""
+    n = len(pts)
+    if n < 2:
+        return ""
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    m = _monotone_slopes(xs, ys)
+    cmds = [f"M{xs[0]:.1f} {ys[0]:.1f}"]
+    for i in range(n - 1):
+        dx = xs[i + 1] - xs[i]
+        c1x, c1y = xs[i] + dx / 3, ys[i] + m[i] * dx / 3
+        c2x, c2y = xs[i + 1] - dx / 3, ys[i + 1] - m[i + 1] * dx / 3
+        cmds.append(f"C{c1x:.1f} {c1y:.1f} {c2x:.1f} {c2y:.1f} {xs[i + 1]:.1f} {ys[i + 1]:.1f}")
+    return "".join(cmds)
+
+
 def seed_of(obj):
     return zlib.crc32(json.dumps(obj, sort_keys=True, default=str).encode())
+
+
+def fmt_stars(n):
+    return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
+
+
+# ---------------------------------------------------------------- ink drop animation
+def _organic_blot_path(seed, rx=22, ry=17, lobes=10, irregularity=0.19):
+    """Smooth closed organic ink-blot path centered at (0, 0) via Catmull-Rom-like cubics."""
+    rng = random.Random(seed)
+    pts = []
+    for i in range(lobes):
+        a = math.tau * i / lobes
+        k = 1.0 + rng.uniform(-irregularity, irregularity)
+        pts.append((math.cos(a) * rx * k, math.sin(a) * ry * k))
+    n = len(pts)
+    cmds = []
+    for i in range(n):
+        p0 = pts[(i - 1) % n]
+        p1 = pts[i]
+        p2 = pts[(i + 1) % n]
+        p3 = pts[(i + 2) % n]
+        c1x, c1y = p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6
+        c2x, c2y = p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6
+        if i == 0:
+            cmds.append(f"M{p1[0]:.1f} {p1[1]:.1f}")
+        cmds.append(f"C{c1x:.1f} {c1y:.1f} {c2x:.1f} {c2y:.1f} {p2[0]:.1f} {p2[1]:.1f}")
+    cmds.append("Z")
+    return "".join(cmds)
+
+
+INK_CSS = """
+.r-drop{animation:rainFall 10s infinite;opacity:0}
+.r-core{animation:rainCore 10s infinite;opacity:0}
+.r-bleed{animation:rainBleed 10s infinite;opacity:0}
+.r-ring{animation:rainRing 10s infinite;opacity:0}
+@keyframes rainFall{
+  0%,6%{opacity:0;transform:translate(0px,-92px) scale(.72,.88)}
+  10%{opacity:1;transform:translate(0px,-84px) scale(.82,1.18)}
+  17%{opacity:.95;transform:translate(0px,-2px) scale(.76,1.35);animation-timing-function:cubic-bezier(.55,0,1,.45)}
+  18.5%{opacity:.78;transform:translate(0px,0px) scale(1.22,.42)}
+  20%,100%{opacity:0;transform:translate(0px,0px) scale(1.3,.3)}
+}
+@keyframes rainCore{
+  0%,17.5%{opacity:0;transform:scale(.12)}
+  20%{opacity:1;transform:scale(.38);animation-timing-function:cubic-bezier(.16,1,.3,1)}
+  36%{opacity:.68;transform:scale(1.08);animation-timing-function:ease-out}
+  56%{opacity:.16;transform:scale(1.28)}
+  68%,100%{opacity:0;transform:scale(1.34)}
+}
+@keyframes rainBleed{
+  0%,19%{opacity:0;transform:scale(.18)}
+  24%{opacity:1;transform:scale(.62);animation-timing-function:cubic-bezier(.14,1,.28,1)}
+  44%{opacity:.54;transform:scale(1.42);animation-timing-function:ease-out}
+  66%,100%{opacity:0;transform:scale(1.68)}
+}
+@keyframes rainRing{
+  0%,20%{opacity:0;transform:scale(.2)}
+  25%{opacity:1;transform:scale(.72);animation-timing-function:cubic-bezier(.14,1,.28,1)}
+  48%{opacity:.42;transform:scale(1.52);animation-timing-function:ease-out}
+  68%,100%{opacity:0;transform:scale(1.74)}
+}
+@media (prefers-reduced-motion:reduce){.ink-rain{display:none}}
+"""
+
+
+def ink_drop_defs():
+    return (
+        '<filter id="ink-soft" x="-80%" y="-80%" width="260%" height="260%">'
+        '<feGaussianBlur stdDeviation="1.4"/></filter>'
+        '<filter id="ink-wash" x="-100%" y="-100%" width="300%" height="300%">'
+        '<feGaussianBlur stdDeviation="3.4"/></filter>'
+    )
+
+
+# (cx, cy, scale, duration_s, delay_s, rotation_deg, seed) — sparse rain across the full 840x1076 paper
+RAIN_DROPS = [
+    (524, 118, 1.05, 9.6, -1.6, -8, 41),     # header open sky (mid-fall at t=0)
+    (360, 152, 0.72, 11.4, -6.4, 22, 53),    # header lower-mid
+    (808, 266, 0.85, 10.8, -3.2, -16, 67),   # right margin beside Works (blooming at t=0)
+    (32,  352, 0.78, 12.2, -8.8, 14, 71),    # left margin between Works & blog
+    (412, 418, 0.90, 9.8, -5.0, 28, 83),     # open center above Upstream divider
+    (814, 514, 0.76, 11.6, -2.5, -24, 97),   # calm right margin beside Upstream
+    (184, 696, 1.00, 10.4, -4.1, 10, 109),   # open sky above Commits Jul–Sep curve
+    (526, 796, 0.68, 12.8, -9.6, -12, 127),  # quiet gutter between Commits & Languages
+    (266, 942, 0.96, 10.2, -7.2, 19, 139),   # open left sky above Stars curve
+    (798, 998, 0.78, 11.8, -0.9, -20, 151),  # calm right margin above footer
+    (112, 1030, 0.66, 13.2, -5.8, 34, 163),  # calm left margin near footer
+]
+
+
+def ink_rain_layer(th):
+    col = th["rain"]
+    drop_d = "M0 -13 C1.6 -8.4 3.0 -4.8 3.0 -1.9 C3.0 0.6 1.7 2.2 0 2.2 C-1.7 2.2 -3.0 0.6 -3.0 -1.9 C-3.0 -4.8 -1.6 -8.4 0 -13 Z"
+    parts = ['<g class="ink-rain">']
+    for cx, cy, sc, dur, delay, rot, seed in RAIN_DROPS:
+        core_d = _organic_blot_path(seed, rx=18, ry=12, lobes=10, irregularity=0.22)
+        bleed_d = _organic_blot_path(seed + 17, rx=26, ry=17, lobes=12, irregularity=0.23)
+        ring_d = _organic_blot_path(seed + 31, rx=27, ry=17.5, lobes=12, irregularity=0.18)
+        anim = f"animation-duration:{dur:.1f}s;animation-delay:{delay:.1f}s"
+        parts.append(
+            f'<g transform="translate({cx} {cy}) scale({sc:.2f})">'
+            f'<g transform="rotate({rot})">'
+            f'<g opacity="{th["rain_bleed_op"]}"><path class="r-bleed" style="{anim}" d="{bleed_d}" fill="{col}" filter="url(#ink-wash)"/></g>'
+            f'<g opacity="{th["rain_ring_op"]}"><path class="r-ring" style="{anim}" d="{ring_d}" fill="none" stroke="{col}" stroke-width="1.15" filter="url(#ink-soft)"/></g>'
+            f'<g opacity="{th["rain_core_op"]}"><path class="r-core" style="{anim}" d="{core_d}" fill="{col}" filter="url(#ink-soft)"/></g>'
+            f'</g>'
+            f'<g opacity="{th["rain_drop_op"]}"><path class="r-drop" style="{anim}" d="{drop_d}" fill="{col}"/></g>'
+            f'</g>'
+        )
+    parts.append('</g>')
+    return "".join(parts)
 
 
 # ---------------------------------------------------------------- svg document
@@ -188,11 +328,13 @@ def document(w, h, th, label, body):
         f"src:url(data:font/woff2;base64,{FONT_ITA}) format('woff2')}}"
         f".s{{font-family:{SERIF}}}.i{{font-family:{SERIF_I};font-style:italic}}"
         ".c{font-variant:small-caps;letter-spacing:.06em}"
+        + INK_CSS
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
         f'role="img" aria-label="{escape(label)}">'
-        f'<title>{escape(label)}</title><style>{font_css}</style><defs>{paper(th)}</defs>'
+        f'<title>{escape(label)}</title><style>{font_css}</style>'
+        f'<defs>{paper(th)}{ink_drop_defs()}</defs>'
         f'<rect width="{w}" height="{h}" fill="{th["bg"]}"/>'
         f'<rect width="{w}" height="{h}" fill="url(#f1)"/><rect width="{w}" height="{h}" fill="url(#f2)"/>'
         f'<rect width="{w}" height="{h}" fill="url(#hl)"/>{body}</svg>\n'
@@ -205,30 +347,28 @@ def text(x, y, s, th, color="ink3", size=14, cls="i", anchor="start", extra=""):
             f'text-anchor="{anchor}" {extra}>{escape(s)}</text>')
 
 
-def caption(th, s):
-    return text(LEFT, 38, s, th, "ink3", 14, "i c", extra='')
+def caption(th, s, x=LEFT, y=34):
+    return text(x, y, s, th, "ink3", 13.5, "i c")
 
 
-# ---------------------------------------------------------------- charts
-def header(th, seed):
-    g = Rough(seed)
-    b = [text(LEFT, 98, "Drag0nM", th, "ink", 60, "i"),
-         text(LEFT + 2, 136, "但行好事，莫问前程", th, "ink2", 17, "s", extra='letter-spacing="2"'),
-         g.line(LEFT + 2, 162, LEFT + 50, 162, th["ink3"], w=1.2, op=0.8, wob=0.8),
-         text(LEFT + 2, 196, "写一点工具，也写一点字。", th, "ink3", 15, "s")]
-    b.append(f'<path transform="rotate(-4 705 96) translate(612 112)" d="{MONTAGE_PATH}" '
-             f'fill="{th["accent"]}"/>')
-    return document(W, 232, th, "Drag0nM", "".join(b))
+# ---------------------------------------------------------------- sections
+def header_body(th):
+    g = Rough(1)
+    b = [
+        text(LEFT, 78, "Drag0nM", th, "ink", 54, "i"),
+        text(LEFT + 2, 112, "偶得津梁，诸公同好", th, "ink2", 16.5, "s", extra='letter-spacing="2"'),
+        g.line(LEFT + 2, 134, LEFT + 46, 134, th["ink3"], w=1.2, op=0.8, wob=0.8),
+        text(LEFT + 2, 162, "Sobremesa", th, "ink3", 16, "i", extra='letter-spacing="0.4"'),
+        f'<path transform="rotate(-4 705 88) translate(612 104)" d="{MONTAGE_PATH}" fill="{th["accent"]}"/>',
+    ]
+    return "".join(b), 184
 
 
-# Filled in main(): the most recently pushed public repos, then the blog, which is pinned last.
 RECENT_REPOS = 4
-BLOG = ("落纸之间", "notes and essays, drablog.pages.dev", "https://drablog.pages.dev/")
-WORKS = []
+BLOG = ("落纸之间", "notes and essays, drablog.pages.dev")
 
 
-def short_desc(name, desc, limit=64):
-    """A one-line blurb: drop a leading "Name — " restatement, cut at a word near the limit."""
+def short_desc(name, desc, limit=50):
     desc = (desc or "").strip()
     if " — " in desc and desc.split(" — ", 1)[0].lower().startswith(name.lower()):
         desc = desc.split(" — ", 1)[1]
@@ -236,7 +376,7 @@ def short_desc(name, desc, limit=64):
     for article in ("A ", "An ", "The "):
         if desc.startswith(article):
             desc = desc[len(article):]
-    if desc[1:2].islower():  # keep acronyms like "AI" as they are
+    if desc[1:2].islower():
         desc = desc[:1].lower() + desc[1:]
     if len(desc) > limit:
         head = desc[:limit]
@@ -248,81 +388,114 @@ def short_desc(name, desc, limit=64):
 def recent_works(repos, login):
     pub = [r for r in repos if not r["isPrivate"] and not r["isArchived"] and r["name"].lower() != login.lower()]
     pub.sort(key=lambda r: r["pushedAt"], reverse=True)
-    return [(r["name"], short_desc(r["name"], r["description"]), r["url"]) for r in pub[:RECENT_REPOS]] + [BLOG]
+    return [(r["name"], short_desc(r["name"], r["description"])) for r in pub[:RECENT_REPOS]] + [BLOG]
 
 
-def works_html(works):
-    rows = []
-    for i, (name, desc, url) in enumerate(works, 1):
-        alt = escape(f"{name} — {desc}", {"\"": "&quot;"})
-        rows.append(f'''<a href="{url}"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/work-{i}-dark.svg">
-  <img src="assets/work-{i}-light.svg" alt="{alt}" width="840">
-</picture></a><br>''')
-    return "<p>\n" + "\n".join(rows) + "\n</p>"
+def works_body(th, works):
+    g = Rough(91)
+    b = [
+        g.line(LEFT + 2, 10, LEFT + 46, 10, th["ink4"], w=1.1, op=0.75, wob=0.8),
+        caption(th, "Works · 近作", LEFT, 34),
+    ]
+    col_x = (LEFT, 438)
+    row_y = (66, 122)
+    for idx, (name, desc) in enumerate(works[:RECENT_REPOS]):
+        cx = col_x[idx % 2]
+        cy = row_y[idx // 2]
+        if idx == 0:
+            b.append(g.stroke([(24.5, cy - 5.5), (28.5, cy - 6.2), (31.5, cy - 5.4)], th["accent"],
+                              w=5.2, op=0.95, wob=0.4, passes=1))
+        else:
+            b.append(g.stroke([(cx - 12, cy - 5.5), (cx - 9.5, cy - 6.0)], th["ink4"],
+                              w=3.2, op=0.65, wob=0.3, passes=1))
+        b.append(text(cx, cy, name, th, "ink", 15.5, "s"))
+        b.append(text(cx, cy + 20, desc, th, "ink3", 12.5, "i"))
+
+    blog_name, blog_desc = works[RECENT_REPOS]
+    b.append(g.line(LEFT + 2, 162, RIGHT, 162, th["ink4"], w=0.6, op=0.22, wob=0.6, passes=1))
+    b.append(f'<text x="{LEFT}" y="185">'
+             f'<tspan class="s" font-size="14.5" fill="{th["ink"]}">{escape(blog_name)}</tspan>'
+             f'<tspan class="s" font-size="13" fill="{th["ink4"]}" dx="10">—</tspan>'
+             f'<tspan class="i" font-size="13" fill="{th["ink3"]}" dx="8">{escape(blog_desc)}</tspan>'
+             f'</text>')
+    return "".join(b), 202
 
 
-def write_readme_works(works):
-    """Rewrite the block between the works markers in README.md."""
-    path = ROOT / "README.md"
-    text_ = path.read_text(encoding="utf-8")
-    start, end = "<!-- works:start -->", "<!-- works:end -->"
-    i, j = text_.index(start) + len(start), text_.index(end)
-    new = text_[:i] + "\n" + works_html(works) + "\n" + text_[j:]
-    return write_if_changed(path, new)
+def _repo_parts(nwo, max_chars=33):
+    org, repo = nwo.split("/", 1)
+    if len(nwo) <= max_chars:
+        return f"{org}/", repo
+    if len(repo) <= max_chars:
+        return "", repo
+    return "", repo[:max_chars - 1] + "…"
 
 
-def work(th, idx):
-    name, desc, _ = WORKS[idx]
-    g = Rough(100 + idx)
-    first = idx == 0
-    y = 78 if first else 32
-    b = []
-    if first:
-        b.append(caption(th, "Works · 近作"))
-        b.append(g.stroke([(24.5, y - 5.5), (28.5, y - 6.2), (31.5, y - 5.4)], th["accent"],
-                          w=5.5, op=0.95, wob=0.4, passes=1))
-    b.append(f'<text x="{LEFT}" y="{y}">'
-             f'<tspan class="s" font-size="17" fill="{th["ink"]}">{escape(name)}</tspan>'
-             f'<tspan class="s" font-size="14" fill="{th["ink4"]}" dx="12">—</tspan>'
-             f'<tspan class="i" font-size="14" fill="{th["ink3"]}" dx="10">{escape(desc)}</tspan></text>')
-    return document(W, 98 if first else 52, th, f"{name} — {desc}", "".join(b))
+def upstream_body(th, up):
+    g = Rough(seed_of(up) if up else 21)
+    b = [
+        g.line(LEFT + 2, 10, LEFT + 46, 10, th["ink4"], w=1.1, op=0.75, wob=0.8),
+        caption(th, "Upstream · 开源", LEFT, 36),
+    ]
+    if not up:
+        b.append(text(LEFT, 74, "No upstream pull requests yet.", th, "ink3", 14, "i"))
+        return "".join(b), 110
+
+    summary = f"{up['merged_prs']} merged · {up['open_prs']} open · {up['total_repos']} repos"
+    b.append(text(RIGHT, 36, summary, th, "ink3", 13, "i", "end"))
+
+    merged = sorted(up["merged_repos"], key=lambda r: (-r["stars"], -r["count"], r["name"]))
+    opened = sorted(up["open_repos"], key=lambda r: (-r["stars"], -r["count"], r["name"]))
+
+    b.append(g.line(412, 54, 412, 196, th["ink4"], w=0.8, op=0.35, wob=0.7, passes=1))
+
+    def draw_col(x0, x1, heading, count_note, items, is_merged):
+        dot_x = x0 + 4
+        if is_merged:
+            b.append(f'<circle cx="{dot_x}" cy="60" r="3.4" fill="{th["accent"]}"/>')
+            b.append(text(x0 + 14, 64, heading, th, "accent", 12, "i c"))
+        else:
+            b.append(f'<circle cx="{dot_x}" cy="60" r="3.2" fill="none" stroke="{th["ink2"]}" stroke-width="1.3"/>')
+            b.append(text(x0 + 14, 64, heading, th, "ink2", 12, "i c"))
+        b.append(text(x1, 64, count_note, th, "ink4", 11.5, "i", "end"))
+
+        row_y0, row_step = 88, 21
+        for i, it in enumerate(items[:6]):
+            y = row_y0 + i * row_step
+            if is_merged:
+                b.append(f'<circle cx="{dot_x}" cy="{y - 4}" r="2.7" fill="{th["accent"]}" opacity="0.92"/>')
+            else:
+                b.append(f'<circle cx="{dot_x}" cy="{y - 4}" r="2.6" fill="none" '
+                         f'stroke="{th["ink2"]}" stroke-width="1.2" opacity="0.9"/>')
+            org, repo = _repo_parts(it["name"], max_chars=33)
+            suffix = f" ×{it['count']}" if it["count"] > 1 else ""
+            b.append(f'<text x="{x0 + 14}" y="{y}">'
+                     f'<tspan class="i" font-size="12.5" fill="{th["ink4"]}">{escape(org)}</tspan>'
+                     f'<tspan class="s" font-size="13" fill="{th["ink"]}">{escape(repo)}</tspan>'
+                     f'<tspan class="i" font-size="11.5" fill="{th["ink3"]}">{escape(suffix)}</tspan>'
+                     f'</text>')
+            star_col = "ink2" if it["stars"] >= 1000 else "ink4"
+            b.append(text(x1, y, f"{fmt_stars(it['stars'])} ★", th, star_col, 11.5, "i", "end"))
+
+    draw_col(LEFT, 392, "Merged · 已合入", f"{up['merged_prs']} PRs", merged, True)
+    draw_col(434, RIGHT, "Open · 审查中", f"top 6 / {len(opened)}", opened, False)
+
+    rest = [r["name"].split("/", 1)[1] for r in opened[6:]]
+    if rest:
+        shown_parts, used = [], 0
+        for rname in rest:
+            cost = len(rname) + (2 if shown_parts else 0)
+            if shown_parts and used + cost > 82:
+                break
+            shown_parts.append(rname)
+            used += cost
+        more = len(rest) - len(shown_parts)
+        tail = f", … (+{more} more)" if more > 0 else ""
+        b.append(text(LEFT, 222, f"Also open in  {', '.join(shown_parts)}{tail}", th, "ink4", 12, "i"))
+        return "".join(b), 240
+    return "".join(b), 216
 
 
-def footer_body(th):
-    g = Rough(3)
-    b = [g.line(LEFT + 2, 24, LEFT + 50, 24, th["ink4"], w=1.2, op=0.8, wob=0.8),
-         text(RIGHT, 28, "© 2026 Drag0nM · Built with ink and GitHub Actions", th, "ink4", 13, "i", "end")]
-    return "".join(b), 44
-
-
-def languages_body(th, langs):
-    top = langs[:6]
-    g = Rough(seed_of(top))
-    b = [caption(th, "Languages · 语言")]
-    if not top:
-        b.append(text(LEFT, 86, "No code yet.", th, "ink3", 15))
-        return "".join(b), 120
-    total = sum(v for _, v in langs)
-    shares = [v / total for _, v in top]
-    mx = max(shares)
-    x0, rowh = 190, 36
-    ops = [1, 0.85, 0.7, 0.58, 0.48, 0.4]
-    for i, ((name, _), s) in enumerate(zip(top, shares)):
-        y = 78 + i * rowh
-        col = th["accent"] if i == 0 else th["ink"]
-        ln = max(14, 500 * s / mx)
-        k = max(4, int(ln / 7))
-        pts = [(x0 + ln * j / k, y - 5 + g.n(0.8)) for j in range(k + 1)]
-        b.append(text(LEFT, y, name, th, "ink", 16, "s"))
-        b.append(g.stroke(pts, col, w=8.5, op=ops[i], wob=0.7, taper=min(0.5, 10 / ln)))
-        b.append(text(round(x0 + ln + 14, 1), y, f"{s * 100:.1f}%", th, "ink3", 14, "i"))
-    h = 78 + len(top) * rowh + 6
-    return "".join(b), h
-
-
-def commits_body(th, weeks, total):
-    """weeks: list of (first_day:date, count) for the last 52 weeks."""
+def commits_compact(th, weeks, total, x0=LEFT, x1=500):
     first = next((i for i, (_, c) in enumerate(weeks) if c > 0), 0)
     start = min(max(0, first - 4), len(weeks) - 16)
     trimmed = start > 0
@@ -330,89 +503,100 @@ def commits_body(th, weeks, total):
     if trimmed:
         total = sum(c for _, c in weeks)
     g = Rough(seed_of([[str(d), c] for d, c in weeks]))
-    top, base = 92, 205
+    top, base = 76, 162
     vals = [c for _, c in weeks]
     mx = max(max(vals), 1)
     n = len(weeks)
-    xs = [LEFT + i * (RIGHT - LEFT) / (n - 1) for i in range(n)]
-    ys = [base - math.sqrt(v / mx) * (base - top) for v in vals]  # sqrt: one huge week must not flatten the rest
+    xs = [x0 + i * (x1 - x0) / (n - 1) for i in range(n)]
+    ys = [base - math.sqrt(v / mx) * (base - top) for v in vals]
     pts = smooth(list(zip(xs, ys)))
     pk = list(zip(xs, ys))
-    b = [caption(th, "Commits · 手记")]
-    b.append(g.hatch_under(pts, base, th["ink"], gap=7, op=0.3))
-    b.append(g.line(LEFT - 4, base + 3, RIGHT + 4, base + 3, th["ink4"], w=1.1, op=0.9, wob=1.0))
-    b.append(g.stroke(pts, th["ink"], w=1.9, op=0.92, wob=0.9))
+
+    b = [caption(th, "Commits · 手记", x0, 34)]
+    sub = f"{total:,} since {weeks[0][0].strftime('%b %Y')}" if trimmed else f"{total:,} in last year"
+    b.append(text(x1, 34, sub, th, "ink3", 12, "i", "end"))
+    b.append(g.hatch_under(pts, base, th["ink"], gap=7, op=0.28))
+    b.append(g.line(x0 - 3, base + 3, x1 + 3, base + 3, th["ink4"], w=1.0, op=0.85, wob=0.9))
+    b.append(g.stroke(pts, th["ink"], w=1.8, op=0.92, wob=0.8))
+
     last_i = -10
     for i, (d, _) in enumerate(weeks):
         prev = weeks[i - 1][0].month if i else None
         if (i == 0 and d.day <= 7) or (i and d.month != prev):
-            if i - last_i >= 3:
-                b.append(text(round(xs[i], 1), base + 26, d.strftime("%b"), th, "ink3", 12, "i", "middle"))
+            if i - last_i >= 5:
+                b.append(text(round(xs[i], 1), base + 21, d.strftime("%b"), th, "ink3", 11.5, "i", "middle"))
                 last_i = i
     if max(vals) > 0:
         pi = vals.index(max(vals))
         px, py = pk[pi]
-        b.append(g.ellipse(px, py, 10, 9, th["accent"], w=1.8, op=0.95, wob=0.6))
-        dirn = 1 if px <= 640 else -1
-        b.append(g.line(px + dirn * 9, py - 7, px + dirn * 30, py - 17, th["accent"], w=1.2, op=0.9, wob=0.6))
-        b.append(text(round(px + dirn * 34, 1), round(py - 17, 1), f"peak · {max(vals)}", th, "accent", 13,
+        b.append(g.ellipse(px, py, 8.5, 7.5, th["accent"], w=1.6, op=0.95, wob=0.5))
+        dirn = 1 if px <= x0 + (x1 - x0) * 0.65 else -1
+        b.append(g.line(px + dirn * 8, py - 6, px + dirn * 22, py - 14, th["accent"], w=1.1, op=0.9, wob=0.5))
+        b.append(text(round(px + dirn * 26, 1), round(py - 14, 1), f"peak · {max(vals)}", th, "accent", 12,
                       "i", "start" if dirn > 0 else "end"))
-    b.append(text(RIGHT, 252, (f"{total:,} contributions since {weeks[0][0].strftime('%b %Y')}" if trimmed
-                              else f"{total:,} contributions in the last year"), th, "ink3", 13, "i", "end"))
-    return "".join(b), 266
+    return "".join(b)
 
 
-def community_body(th, c):
-    """c: dict from fetch_community(), or None -> placeholders."""
+def languages_compact(th, langs, x0=548, x1=RIGHT):
+    top = langs[:6]
+    g = Rough(seed_of(top))
+    b = [caption(th, "Languages · 语言", x0, 34)]
+    if not top:
+        b.append(text(x0, 74, "No code yet.", th, "ink3", 13.5))
+        return "".join(b)
+    total = sum(v for _, v in langs)
+    shares = [v / total for _, v in top]
+    mx = max(shares)
+    bar_x0, max_len, rowh = x0 + 78, 122, 24
+    ops = [1.0, 0.85, 0.72, 0.58, 0.48, 0.40]
+    for i, ((name, _), s) in enumerate(zip(top, shares)):
+        y = 64 + i * rowh
+        col = th["accent"] if i == 0 else th["ink"]
+        ln = max(14, max_len * s / mx)
+        k = max(3, int(ln / 8))
+        pts = [(bar_x0 + ln * j / k, y - 4 + g.n(0.7)) for j in range(k + 1)]
+        disp = name if len(name) <= 10 else name[:9] + "…"
+        b.append(text(x0, y, disp, th, "ink", 13, "s"))
+        b.append(g.stroke(pts, col, w=6.8, op=ops[i], wob=0.6, taper=min(0.45, 9 / ln)))
+        b.append(text(x1, y, f"{s * 100:.1f}%", th, "ink3", 12, "i", "end"))
+    return "".join(b)
+
+
+def community_ribbon(th, c):
     dash = "—"
     c = c or {}
     pr_m, pr_t = c.get("merged"), c.get("prs")
-    items = [
-        (str(c["commits"]) if "commits" in c else dash, c.get("commits"), "commits · 提交"),
-        (f"{pr_m} / {pr_t}" if pr_m is not None else dash, pr_t, "pull requests · 合并"),
-        (str(c["issues"]) if "issues" in c else dash, c.get("issues"), "issues · 议题"),
-        (str(c["reviews"]) if "reviews" in c else dash, c.get("reviews"), "reviews · 评审"),
-        (str(c["discussions"]) if "discussions" in c else dash, c.get("discussions"), "discussions · 讨论"),
-        (str(c["answers"]) if "answers" in c else dash, c.get("answers"), "answers · 采纳"),
+    pairs = [
+        (f"{c['commits']:,}" if "commits" in c else dash, "commits"),
+        (f"{pr_m}/{pr_t}" if pr_m is not None else dash, "PRs"),
+        (str(c["issues"]) if "issues" in c else dash, "issues"),
+        (str(c["reviews"]) if "reviews" in c else dash, "reviews"),
+        (str(c["discussions"]) if "discussions" in c else dash, "discussions"),
+        (str(c["answers"]) if "answers" in c else dash, "answers"),
+        (str(c["comments"]) if "comments" in c else dash, "comments"),
     ]
-    g = Rough(seed_of(c) if c else 11)
-    nums = [v for _, v, _ in items if v]
-    top = max(nums) if nums else None
-    col = (RIGHT - LEFT) / 6
-    b = [caption(th, "Community · 社区")]
-    for i, (label, val, cap) in enumerate(items):
-        x = LEFT + i * col
-        hot = top is not None and val == top and all(items[j][1] != top for j in range(i))
-        b.append(text(round(x, 1), 98, label, th, "ink", 30, "s"))
-        ln = 34 + g.n(3)
-        b.append(g.line(x + 1, 112, x + 1 + ln, 112 + g.n(1.5), th["accent"] if hot else th["ink4"],
-                        w=1.6 if hot else 1.2, op=0.95 if hot else 0.7, wob=0.8, taper=0.4))
-        b.append(text(round(x, 1), 134, cap, th, "ink3", 12, "i"))
-    repos = c.get("repos")
-    if repos is None:
-        line = "Contributed to  " + dash
-    elif repos:
-        line = "Contributed to  " + " · ".join(repos)
-    else:
-        line = "Contributed to " + dash + " nothing outside my own repositories yet"
-    b.append(text(LEFT, 176, line, th, "ink3", 14, "i"))
-    cm, dc = c.get("comments"), c.get("discussion_comments")
-    b.append(text(LEFT, 200, f"comments {dash if cm is None else cm} · discussion replies "
-                             f"{dash if dc is None else dc}", th, "ink4", 13, "i"))
-    return "".join(b), 220
+    spans = []
+    for i, (num, lab) in enumerate(pairs):
+        if i:
+            spans.append(f'<tspan class="i" font-size="12" fill="{th["ink4"]}" dx="12">·</tspan>')
+            dx = "12"
+        else:
+            dx = "0"
+        spans.append(f'<tspan class="s" font-size="14.5" fill="{th["ink"]}" dx="{dx}">{escape(num)}</tspan>')
+        spans.append(f'<tspan class="i" font-size="12" fill="{th["ink3"]}" dx="4">{escape(lab)}</tspan>')
+    return f'<text x="{LEFT}" y="22">{"".join(spans)}</text>'
 
 
-def stars_body(th, series, now):
-    """series: list of (name, created:datetime, [starred_at:datetime...]) sorted by stars desc."""
+def stars_compact(th, series, now):
     g = Rough(seed_of([[n, str(c), [str(s) for s in ss]] for n, c, ss in series]))
-    b = [caption(th, "Stars · 星迹")]
+    b = [caption(th, "Stars · 星迹", LEFT, 30)]
     if not series:
-        b.append(text(LEFT, 90, "No stars yet — 暂无星迹。", th, "ink3", 15, "i"))
-        return "".join(b), 130
+        b.append(text(LEFT, 68, "No stars yet — 暂无星迹。", th, "ink3", 14, "i"))
+        return "".join(b), 100
     series = series[:6]
     t0 = min(c for _, c, _ in series)
     end = dt.datetime(now.year + (now.month == 12), now.month % 12 + 1, 1, tzinfo=dt.timezone.utc)
-    px0, px1, top, base = LEFT + 6, 690, 80, 192
+    px0, px1, top, base = LEFT + 6, 586, 52, 126
     cmax = max(len(s) for _, _, s in series)
     span = (end - t0).total_seconds() or 1
 
@@ -422,32 +606,88 @@ def stars_body(th, series, now):
     def Y(c):
         return base - c / cmax * (base - top)
 
-    b.append(g.line(LEFT - 4, base + 3, px1 + 6, base + 3, th["ink4"], w=1.1, op=0.9, wob=1.0))
+    def curve_knots(created, ss):
+        cx = X(created)
+        raw = [(X(t), i + 1) for i, t in enumerate(ss)]
+        first_x = raw[0][0]
+        knots = [(cx, 0.0)]
+        if first_x - cx > 18:
+            knots.append((first_x - 10.0, 0.0))
+        min_dx = 10.0
+        for x, cnt in raw:
+            if x - knots[-1][0] < min_dx:
+                if len(knots) > 1 and knots[-1][1] > 0:
+                    knots[-1] = (knots[-1][0], float(cnt))
+                else:
+                    knots.append((min(px1 - 2.0, knots[-1][0] + min_dx), float(cnt)))
+            else:
+                knots.append((min(px1 - 1.5, x), float(cnt)))
+        if px1 - knots[-1][0] < 3.0:
+            knots[-1] = (px1, float(len(ss)))
+        else:
+            knots.append((px1, float(len(ss))))
+        clean = [knots[0]]
+        for x, y in knots[1:]:
+            if x > clean[-1][0] + 0.5:
+                clean.append((x, y))
+            else:
+                clean[-1] = (clean[-1][0], max(clean[-1][1], y))
+        return [(x, Y(y)) for x, y in clean]
+
+    b.append(g.line(LEFT - 4, base + 3, px1 + 6, base + 3, th["ink4"], w=0.95, op=0.8, wob=0.35, passes=1))
+
     shades = [th["accent"], th["ink"], th["ink2"], th["ink3"], th["ink4"], th["ink3"]]
-    labels = []
+    curves = []
     for k, (name, created, ss) in enumerate(series):
-        col = shades[k]
-        pts = [(X(created), Y(0))]
-        cnt = 0
-        for t in ss:
-            pts.append((X(t), Y(cnt)))
-            cnt += 1
-            pts.append((X(t), Y(cnt)))
-        pts.append((px1, Y(cnt)))
-        b.append(g.stroke(pts, col, w=1.8 if k == 0 else 1.5, op=0.95 if k == 0 else 0.85, wob=0.9))
-        stride = max(1, len(ss) // 100)
-        for j in range(0, len(ss), stride):
-            b.append(f'<circle cx="{X(ss[j]) + g.n(0.4):.1f}" cy="{Y(j + 1) + g.n(0.4):.1f}" r="2.4" '
-                     f'fill="{col}" opacity="0.95"/>')
-        nm = name if len(name) <= 18 else name[:17] + "…"
-        labels.append([Y(cnt), f"{nm} · {cnt}", col])
-    labels.sort(key=lambda a: a[0])
+        knots = curve_knots(created, ss)
+        dense = smooth(knots, per=8) if len(knots) >= 2 else knots
+        d_path = smooth_bezier(knots)
+        curves.append((k, name, ss, knots, dense, d_path, shades[k]))
+
+    if curves:
+        b.append(g.hatch_under(curves[0][4], base, th["accent"], gap=8, op=0.14))
+
+    for k, name, ss, knots, dense, d_path, col in reversed(curves):
+        w = 2.0 if k == 0 else (1.45 if k == 1 else 1.2)
+        op = 0.94 if k == 0 else (0.76 if k == 1 else 0.58)
+        b.append(f'<path d="{d_path}" transform="translate(0.5 0.6)" fill="none" stroke="{col}" '
+                 f'stroke-width="{w * 0.65:.2f}" stroke-linecap="round" opacity="{op * 0.16:.2f}"/>')
+        b.append(f'<path d="{d_path}" fill="none" stroke="{col}" stroke-width="{w:.2f}" '
+                 f'stroke-linecap="round" stroke-linejoin="round" opacity="{op:.2f}"/>')
+        last_dx = -999.0
+        for x, y in knots[1:-1]:
+            if y >= base - 1.0 or x - last_dx < 26.0:
+                continue
+            r = 2.0 if k == 0 else 1.5
+            b.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" fill="{col}" opacity="{0.9 if k == 0 else 0.65:.2f}"/>')
+            last_dx = x
+        ey = Y(len(ss))
+        b.append(f'<circle cx="{px1:.1f}" cy="{ey:.1f}" r="{2.8 if k == 0 else 2.1:.1f}" fill="{col}" opacity="0.95"/>')
+
+    labels = []
+    for k, name, ss, knots, dense, d_path, col in curves:
+        ey = Y(len(ss))
+        nm = name if len(name) <= 24 else name[:23] + "…"
+        labels.append([ey, ey, f"{nm} · {len(ss)}", col, k == 0])
+
+    labels.sort(key=lambda a: a[1])
+    min_gap = 15.5
     for i in range(1, len(labels)):
-        if labels[i][0] - labels[i - 1][0] < 17:
-            labels[i][0] = labels[i - 1][0] + 17
-    for y, s, col in labels:
-        b.append(text(px1 + 12, round(y + 4, 1), s, th, col, 14, "i"))
-    # time labels
+        if labels[i][1] - labels[i - 1][1] < min_gap:
+            labels[i][1] = labels[i - 1][1] + min_gap
+    if labels and labels[-1][1] > 134:
+        shift = labels[-1][1] - 134
+        for lab in labels:
+            lab[1] -= shift
+
+    for ey, ly, s, col, is_top in labels:
+        lx0, lx1 = px1 + 5, px1 + 17
+        mx = (lx0 + lx1) / 2
+        b.append(f'<path d="M{lx0:.1f} {ey:.1f}C{mx:.1f} {ey:.1f} {mx:.1f} {ly:.1f} {lx1:.1f} {ly:.1f}" '
+                 f'fill="none" stroke="{col}" stroke-width="0.8" stroke-linecap="round" '
+                 f'opacity="{0.42 if is_top else 0.28:.2f}"/>')
+        b.append(text(px1 + 22, round(ly + 3.5, 1), s, th, col, 12.5, "i"))
+
     ticks = [(px0, t0, "start"), (px1, end - dt.timedelta(days=1), "end")]
     for yr in range(t0.year + 1, end.year + 1):
         t = dt.datetime(yr, 1, 1, tzinfo=dt.timezone.utc)
@@ -455,30 +695,61 @@ def stars_body(th, series, now):
             ticks.append((X(t), t, "middle"))
     for x, t, anchor in ticks:
         lab = t.strftime("%b %Y") if anchor != "middle" else str(t.year)
-        b.append(text(round(x, 1), base + 25, lab, th, "ink3", 12, "i", anchor))
-    return "".join(b), 236
+        b.append(text(round(x, 1), base + 21, lab, th, "ink3", 11.5, "i", anchor))
+    return "".join(b), 160
 
 
-STATS_LABEL = ("Most used languages, a year of weekly contributions, community contributions, "
-               "and cumulative stars per repository; © 2026 Drag0nM")
-GAP = 22  # extra vertical space between stacked sections
-
-
-def stats(th, langs, weeks, total, comm, series, now):
-    """One continuous paper with all display-only sections stacked."""
-    parts = [languages_body(th, langs), commits_body(th, weeks, total), community_body(th, comm),
-             stars_body(th, series, now), footer_body(th)]
+def stats_body(th, langs, weeks, total, comm, series, now):
     g = Rough(5)
-    out, y = [], 0
-    for i, (body, h) in enumerate(parts):
-        if i:
-            y += GAP
-            if i < len(parts) - 1:  # the footer draws its own short rule
-                out.append(g.line(LEFT + 2, y - GAP // 2, LEFT + 50, y - GAP // 2, th["ink4"],
-                                  w=1.2, op=0.8, wob=0.8))
+    out = [g.line(LEFT + 2, 10, LEFT + 46, 10, th["ink4"], w=1.1, op=0.75, wob=0.8)]
+    out.append(commits_compact(th, weeks, total))
+    out.append(g.line(524, 24, 524, 186, th["ink4"], w=0.8, op=0.35, wob=0.7, passes=1))
+    out.append(languages_compact(th, langs))
+    y = 200
+
+    out.append(g.line(LEFT + 2, y, RIGHT, y, th["ink4"], w=0.6, op=0.22, wob=0.5, passes=1))
+    out.append(f'<g transform="translate(0,{y + 4})">{community_ribbon(th, comm)}</g>')
+    y += 40
+
+    out.append(g.line(LEFT + 2, y, LEFT + 46, y, th["ink4"], w=1.1, op=0.75, wob=0.8))
+    sb, sh = stars_compact(th, series, now)
+    out.append(f'<g transform="translate(0,{y + 2})">{sb}</g>')
+    y += sh + 12
+
+    gf = Rough(3)
+    out.append(f'<g transform="translate(0,{y})">'
+               f'{gf.line(LEFT + 2, 18, LEFT + 46, 18, th["ink4"], w=1.1, op=0.75, wob=0.8)}'
+               f'{text(RIGHT, 22, "© 2026 Drag0nM · Built with ink and GitHub Actions", th, "ink4", 12, "i", "end")}'
+               f'</g>')
+    y += 38
+    return "".join(out), y
+
+
+PROFILE_LABEL = ("Drag0nM — 偶得津梁，诸公同好 · Sobremesa; recent works, upstream open-source PRs, "
+                 "weekly contributions, languages, community counts, and star history")
+
+
+def build_profile_svg(th, works, up, langs, weeks, total, comm, series, now):
+    sections = [
+        header_body(th),
+        works_body(th, works),
+        upstream_body(th, up),
+        stats_body(th, langs, weeks, total, comm, series, now),
+    ]
+    out, y = [ink_rain_layer(th)], 0
+    for body, h in sections:
         out.append(f'<g transform="translate(0,{y})">{body}</g>')
         y += h
-    return document(W, y, th, STATS_LABEL, "".join(out))
+    return document(W, y, th, PROFILE_LABEL, "".join(out))
+
+
+def readme_html():
+    return (
+        "<picture>\n"
+        '  <source media="(prefers-color-scheme: dark)" srcset="assets/profile-dark.svg">\n'
+        f'  <img src="assets/profile-light.svg" alt="{escape(PROFILE_LABEL)}" width="{W}">\n'
+        "</picture>\n"
+    )
 
 
 # ---------------------------------------------------------------- data
@@ -496,7 +767,6 @@ def _gql_once(query, variables, token):
 
 
 def gql_raise(query, variables, token):
-    """Like gql() but raises on failure (HTTPError / RuntimeError) instead of SystemExit."""
     last = None
     for attempt in range(3):
         try:
@@ -524,6 +794,67 @@ Q_MAIN = """query($login:String!){ user(login:$login){ createdAt
  contributionsCollection{ contributionCalendar{ totalContributions weeks{ contributionDays{ date contributionCount }}}}
  repositories(ownerAffiliations: OWNER, isFork: false, first: 100){ nodes{ name isPrivate isArchived createdAt pushedAt stargazerCount description url
   languages(first: 10, orderBy:{field: SIZE, direction: DESC}){ edges{ size node{ name }}}}}}}"""
+
+Q_UPSTREAM = """query($q:String!,$after:String){
+  search(query:$q, type:ISSUE, first:100, after:$after){
+    issueCount
+    pageInfo{ hasNextPage endCursor }
+    nodes{
+      ... on PullRequest{
+        merged
+        state
+        repository{ nameWithOwner stargazerCount isPrivate }
+      }
+    }
+  }
+}"""
+
+
+def summarize_upstream(search_data):
+    merged_map, open_map = {}, {}
+    merged_prs = open_prs = 0
+    all_repos = set()
+    for n in search_data.get("nodes") or []:
+        r = n.get("repository")
+        if not r or r.get("isPrivate"):
+            continue
+        name = r["nameWithOwner"]
+        stars = r["stargazerCount"]
+        if n.get("merged"):
+            merged_prs += 1
+            all_repos.add(name)
+            rec = merged_map.setdefault(name, {"name": name, "stars": stars, "count": 0})
+            rec["count"] += 1
+        elif n.get("state") == "OPEN":
+            open_prs += 1
+            all_repos.add(name)
+            rec = open_map.setdefault(name, {"name": name, "stars": stars, "count": 0})
+            rec["count"] += 1
+    return {
+        "merged_prs": merged_prs,
+        "open_prs": open_prs,
+        "total_repos": len(all_repos),
+        "merged_repos": sorted(merged_map.values(), key=lambda x: (-x["stars"], -x["count"], x["name"])),
+        "open_repos": sorted(open_map.values(), key=lambda x: (-x["stars"], -x["count"], x["name"])),
+    }
+
+
+def fetch_upstream(login, token):
+    try:
+        q = f"type:pr author:{login} -user:{login} is:public"
+        nodes, after = [], None
+        while True:
+            page = gql_raise(Q_UPSTREAM, {"q": q, "after": after}, token)["search"]
+            nodes.extend(page.get("nodes") or [])
+            pi = page.get("pageInfo") or {}
+            if not pi.get("hasNextPage"):
+                break
+            after = pi.get("endCursor")
+        return summarize_upstream({"nodes": nodes})
+    except Exception as e:  # noqa: BLE001
+        print(f"warning: upstream query failed ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+        return None
+
 
 def parse(s):
     return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
@@ -595,18 +926,14 @@ def fetch_star_times(login, name, token):
     methods.append(("rest-anon", lambda: _stars_rest(login, name, None)))
     for method, fn in methods:
         try:
-            times = fn()
-            print(f"stargazers[{name}]: fetched {len(times)} via {method}", file=sys.stderr)
-            return times
+            return fn()
         except Exception as e:  # noqa: BLE001
             _fail(method, name, e)
-    print(f"warning: could not fetch stargazers for {name}", file=sys.stderr)
-    return None
+    return []
 
 
 Q_COMMUNITY = """query($login:String!){ user(login:$login){
- contributionsCollection{ totalCommitContributions totalIssueContributions totalPullRequestContributions
-  totalPullRequestReviewContributions }
+ contributionsCollection{ totalCommitContributions totalPullRequestReviewContributions }
  pullRequests{ totalCount } merged: pullRequests(states: MERGED){ totalCount }
  issues{ totalCount } issueComments{ totalCount }
  repositoryDiscussions{ totalCount } repositoryDiscussionComments{ totalCount }
@@ -616,7 +943,6 @@ Q_COMMUNITY = """query($login:String!){ user(login:$login){
 
 
 def fetch_community(login, token):
-    """Returns a dict, or None on any failure (warning printed; never the token)."""
     try:
         u = gql_raise(Q_COMMUNITY, {"login": login}, token)["user"]
         cc = u["contributionsCollection"]
@@ -659,6 +985,38 @@ def read_json(name):
         return None
 
 
+def render_all(user, comm, series, up, private=False, now=None, out_dir=None, login="DRAG0NM"):
+    global FONT_REG, FONT_ITA
+    FONT_REG, FONT_ITA = b64("STIX-VF.woff2"), b64("STIX-Italic-VF.woff2")
+    now = now or dt.datetime.now(dt.timezone.utc)
+    target = Path(out_dir) if out_dir else ASSETS
+    target.mkdir(parents=True, exist_ok=True)
+
+    repos = [r for r in user["repositories"]["nodes"] if private or not r["isPrivate"]]
+    lang = {}
+    for r in repos:
+        for e in r["languages"]["edges"]:
+            lang[e["node"]["name"]] = lang.get(e["node"]["name"], 0) + e["size"]
+    langs = sorted(lang.items(), key=lambda kv: (-kv[1], kv[0]))
+
+    works = recent_works(user["repositories"]["nodes"], login)
+    cal = user["contributionsCollection"]["contributionCalendar"]
+    weeks = []
+    for w in cal["weeks"]:
+        days = w["contributionDays"]
+        if days:
+            weeks.append((dt.date.fromisoformat(days[0]["date"]), sum(d["contributionCount"] for d in days)))
+    weeks = weeks[-52:]
+
+    changed = []
+    for mode, th in THEMES.items():
+        svg = build_profile_svg(th, works, up, langs, weeks, cal["totalContributions"], comm, series, now)
+        fname = f"profile-{mode}.svg"
+        if write_if_changed(target / fname, svg):
+            changed.append(fname)
+    return changed
+
+
 def main():
     token = os.environ.get("GITHUB_TOKEN")
     if not token:
@@ -668,22 +1026,6 @@ def main():
 
     user = gql(Q_MAIN, {"login": login}, token)["user"]
     repos = [r for r in user["repositories"]["nodes"] if private or not r["isPrivate"]]
-
-    lang = {}
-    for r in repos:
-        for e in r["languages"]["edges"]:
-            lang[e["node"]["name"]] = lang.get(e["node"]["name"], 0) + e["size"]
-    langs = sorted(lang.items(), key=lambda kv: (-kv[1], kv[0]))
-
-    WORKS[:] = recent_works(user["repositories"]["nodes"], login)
-
-    cal = user["contributionsCollection"]["contributionCalendar"]
-    weeks = []
-    for w in cal["weeks"]:
-        days = w["contributionDays"]
-        if days:
-            weeks.append((dt.date.fromisoformat(days[0]["date"]), sum(d["contributionCount"] for d in days)))
-    weeks = weeks[-52:]
 
     series, stars_failed = [], False
     for r in repos:
@@ -712,21 +1054,17 @@ def main():
             print("warning: community query failed; using assets/data/community.json", file=sys.stderr)
     else:
         write_json("community.json", comm)
-    now = dt.datetime.now(dt.timezone.utc)
-    global FONT_REG, FONT_ITA
-    FONT_REG, FONT_ITA = b64("STIX-VF.woff2"), b64("STIX-Italic-VF.woff2")
 
-    changed = []
-    for mode, th in THEMES.items():
-        out = {
-            "header": header(th, 1),
-            **{f"work-{i + 1}": work(th, i) for i in range(len(WORKS))},
-            "stats": stats(th, langs, weeks, cal["totalContributions"], comm, series, now),
-        }
-        for name, svg in out.items():
-            if write_if_changed(ASSETS / f"{name}-{mode}.svg", svg):
-                changed.append(f"{name}-{mode}.svg")
-    if write_readme_works(WORKS):
+    up = fetch_upstream(login, token)
+    if up is None:
+        up = read_json("upstream.json")
+        if up is not None:
+            print("warning: upstream query failed; using assets/data/upstream.json", file=sys.stderr)
+    else:
+        write_json("upstream.json", up)
+
+    changed = render_all(user, comm, series, up, private=private, login=login)
+    if write_if_changed(ROOT / "README.md", readme_html()):
         changed.append("README.md")
     print("updated:", ", ".join(changed) if changed else "nothing changed")
 
