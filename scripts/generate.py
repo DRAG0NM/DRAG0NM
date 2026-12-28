@@ -29,10 +29,10 @@ LEFT, RIGHT = 40, 800
 THEMES = {
     "light": dict(bg="#f6f5f2", ink="#171614", ink2="#43423f", ink3="#646360", ink4="#81807d",
                   accent="#c53443", fibre="#171614", fibre_op=0.028,
-                  rain="#171614", rain_in_op=0.58, rain_core_op=0.20, rain_bleed_op=0.095, rain_ring_op=0.105),
+                  rain="#171614", rain_in_op=0.58, rain_w1_op=0.34, rain_w2_op=0.22, rain_w3_op=0.14),
     "dark": dict(bg="#0c0b08", ink="#d8d7d5", ink2="#9f9e9c", ink3="#727170", ink4="#81807e",
                  accent="#944a4b", fibre="#d8d7d5", fibre_op=0.03,
-                 rain="#d8d7d5", rain_in_op=0.44, rain_core_op=0.15, rain_bleed_op=0.075, rain_ring_op=0.085),
+                 rain="#d8d7d5", rain_in_op=0.44, rain_w1_op=0.28, rain_w2_op=0.18, rain_w3_op=0.11),
 }
 
 SERIF = "'STIX','Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif"
@@ -186,61 +186,36 @@ def fmt_stars(n):
     return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
 
 
-# ---------------------------------------------------------------- ink drop animation
-def _organic_blot_path(seed, rx=22, ry=17, lobes=10, irregularity=0.19):
-    """Smooth closed organic ink-blot path centered at (0, 0) via Catmull-Rom-like cubics."""
-    rng = random.Random(seed)
-    pts = []
-    for i in range(lobes):
-        a = math.tau * i / lobes
-        k = 1.0 + rng.uniform(-irregularity, irregularity)
-        pts.append((math.cos(a) * rx * k, math.sin(a) * ry * k))
-    n = len(pts)
-    cmds = []
-    for i in range(n):
-        p0 = pts[(i - 1) % n]
-        p1 = pts[i]
-        p2 = pts[(i + 1) % n]
-        p3 = pts[(i + 2) % n]
-        c1x, c1y = p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6
-        c2x, c2y = p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6
-        if i == 0:
-            cmds.append(f"M{p1[0]:.1f} {p1[1]:.1f}")
-        cmds.append(f"C{c1x:.1f} {c1y:.1f} {c2x:.1f} {c2y:.1f} {p2[0]:.1f} {p2[1]:.1f}")
-    cmds.append("Z")
-    return "".join(cmds)
-
-
+# ---------------------------------------------------------------- ink rain ripple animation
 def _build_ink_css():
-    """Generate C1-smooth linear-sampled keyframes: zero velocity jumps, zero mid-bloom stall.
+    """Generate C1-smooth linear-sampled keyframes: zero velocity jumps, zero mid-wave stall.
 
-    Physical perspective: overhead view looking straight down at flat rice paper.
-    Each drop zooms inward from the viewer (large & faint -> crisp pinprick on paper),
-    then spreads seamlessly by capillary diffusion into paper fibers and fades away.
+    Physical perspective: overhead view looking straight down at calm water / wet paper.
+    Each drop approaches straight inward from the viewer (large & soft -> crisp bead),
+    touches down, and sends out three staggered concentric hairline ripples.
     """
     def frames(stops):
         return "".join(f"{pct:.1f}%{{opacity:{op:.3f};transform:{tf}}}" for pct, op, tf in stops)
 
-    # 1) Incoming drop along Z-axis (camera -> paper): shrinks & sharpens smoothly to contact,
-    # holding peak darkness right into impact so it melts cleanly into the blooming core
+    # 1) Incoming drop along Z-axis (camera -> surface), melts cleanly into the first ripple
     in_stops = []
     for k in range(13):
         u = k / 12
-        pct = u * 12.2
-        s = 2.55 * max(0.0, 1 - u / 0.84) ** 1.85 + 0.22
-        if u < 0.70:
-            op = math.sin((u / 0.70) * (math.pi / 2)) ** 1.5
+        pct = u * 11.4
+        s = 2.45 * max(0.0, 1 - u / 0.85) ** 1.85 + 0.20
+        if u < 0.72:
+            op = math.sin((u / 0.72) * (math.pi / 2)) ** 1.5
         else:
-            op = 0.5 * (1.0 + math.cos(math.pi * ((u - 0.70) / 0.30))) ** 1.1
+            op = 0.5 * (1.0 + math.cos(math.pi * ((u - 0.72) / 0.28))) ** 1.15
         in_stops.append((pct, op, f"scale({s:.3f})"))
-    in_stops.append((100.0, 0.0, "scale(0.220)"))
+    in_stops.append((100.0, 0.0, "scale(0.200)"))
 
-    # Helper for unbroken monotonic capillary spread + smooth asymmetric fade (no mid-curve hitch)
-    def bloom_stops(t0, t1, s0, s1, power, peak_u=0.14):
+    # 2) Unbroken monotonic expanding water-ripple ring (no easing switch, no hitch)
+    def ripple_stops(t0, t1, s0, s1, power=2.05, peak_u=0.08):
         stops = [(0.0, 0.0, f"scale({s0:.3f})")]
         if t0 > 0:
             stops.append((t0, 0.0, f"scale({s0:.3f})"))
-        steps = 18
+        steps = 20
         for k in range(1, steps + 1):
             u = k / steps
             pct = t0 + (t1 - t0) * u
@@ -254,19 +229,19 @@ def _build_ink_css():
         stops.append((100.0, 0.0, f"scale({s1:.3f})"))
         return stops
 
-    core_stops = bloom_stops(8.0, 58.0, 0.16, 1.40, power=2.25, peak_u=0.09)
-    bleed_stops = bloom_stops(9.0, 66.0, 0.18, 1.72, power=2.1, peak_u=0.14)
-    ring_stops = bloom_stops(10.0, 68.0, 0.22, 1.80, power=2.0, peak_u=0.16)
+    w1_stops = ripple_stops(8.4, 52.0, 0.08, 1.38, power=2.0, peak_u=0.07)
+    w2_stops = ripple_stops(12.2, 58.0, 0.08, 1.10, power=2.1, peak_u=0.09)
+    w3_stops = ripple_stops(16.6, 62.0, 0.08, 0.80, power=2.2, peak_u=0.11)
 
     return (
         ".r-in{animation:rainIn 10s linear infinite;opacity:0}"
-        ".r-core{animation:rainCore 10s linear infinite;opacity:0}"
-        ".r-bleed{animation:rainBleed 10s linear infinite;opacity:0}"
-        ".r-ring{animation:rainRing 10s linear infinite;opacity:0}"
+        ".r-w1{animation:rainW1 10s linear infinite;opacity:0}"
+        ".r-w2{animation:rainW2 10s linear infinite;opacity:0}"
+        ".r-w3{animation:rainW3 10s linear infinite;opacity:0}"
         f"@keyframes rainIn{{{frames(in_stops)}}}"
-        f"@keyframes rainCore{{{frames(core_stops)}}}"
-        f"@keyframes rainBleed{{{frames(bleed_stops)}}}"
-        f"@keyframes rainRing{{{frames(ring_stops)}}}"
+        f"@keyframes rainW1{{{frames(w1_stops)}}}"
+        f"@keyframes rainW2{{{frames(w2_stops)}}}"
+        f"@keyframes rainW3{{{frames(w3_stops)}}}"
         "@media (prefers-reduced-motion:reduce){.ink-rain{display:none}}"
     )
 
@@ -277,19 +252,15 @@ INK_CSS = _build_ink_css()
 def ink_drop_defs():
     return (
         '<filter id="ink-bead" x="-100%" y="-100%" width="300%" height="300%">'
-        '<feGaussianBlur stdDeviation="0.9"/></filter>'
-        '<filter id="ink-soft" x="-80%" y="-80%" width="260%" height="260%">'
-        '<feGaussianBlur stdDeviation="1.5"/></filter>'
-        '<filter id="ink-wash" x="-100%" y="-100%" width="300%" height="300%">'
-        '<feGaussianBlur stdDeviation="3.6"/></filter>'
+        '<feGaussianBlur stdDeviation="0.8"/></filter>'
     )
 
 
 # (cx, cy, scale, duration_s, delay_s, rotation_deg, seed) — sparse overhead rain across 840x1076
 RAIN_DROPS = [
-    (524, 118, 1.05, 9.6, -0.6, -8, 41),     # header open sky (approaching at t=0)
+    (524, 118, 1.05, 9.6, -0.6, -8, 41),     # header open sky
     (360, 152, 0.72, 11.4, -4.8, 22, 53),    # header lower-mid
-    (808, 266, 0.85, 10.8, -2.4, -16, 67),   # right margin beside Works (blooming at t=0)
+    (808, 266, 0.85, 10.8, -2.4, -16, 67),   # right margin beside Works
     (32,  352, 0.78, 12.2, -7.8, 14, 71),    # left margin between Works & blog
     (412, 418, 0.90, 9.8, -3.5, 28, 83),     # open center above Upstream divider
     (814, 514, 0.76, 11.6, -1.9, -24, 97),   # calm right margin beside Upstream
@@ -304,20 +275,15 @@ RAIN_DROPS = [
 def ink_rain_layer(th):
     col = th["rain"]
     parts = ['<g class="ink-rain">']
-    for cx, cy, sc, dur, delay, rot, seed in RAIN_DROPS:
-        core_d = _organic_blot_path(seed, rx=18, ry=13, lobes=10, irregularity=0.21)
-        bleed_d = _organic_blot_path(seed + 17, rx=26, ry=18.5, lobes=12, irregularity=0.22)
-        ring_d = _organic_blot_path(seed + 31, rx=27, ry=19, lobes=12, irregularity=0.17)
-        in_d = _organic_blot_path(seed + 7, rx=6.5, ry=6.1, lobes=9, irregularity=0.10)
+    for cx, cy, sc, dur, delay, _rot, _seed in RAIN_DROPS:
         anim = f"animation-duration:{dur:.1f}s;animation-delay:{delay:.1f}s"
+        # Circles centered at (0, 0) expand cleanly as crisp concentric water ripples
         parts.append(
             f'<g transform="translate({cx} {cy}) scale({sc:.2f})">'
-            f'<g transform="rotate({rot})">'
-            f'<g opacity="{th["rain_bleed_op"]}"><path class="r-bleed" style="{anim}" d="{bleed_d}" fill="{col}" filter="url(#ink-wash)"/></g>'
-            f'<g opacity="{th["rain_ring_op"]}"><path class="r-ring" style="{anim}" d="{ring_d}" fill="none" stroke="{col}" stroke-width="1.1" filter="url(#ink-soft)"/></g>'
-            f'<g opacity="{th["rain_core_op"]}"><path class="r-core" style="{anim}" d="{core_d}" fill="{col}" filter="url(#ink-soft)"/></g>'
-            f'<g opacity="{th["rain_in_op"]}"><path class="r-in" style="{anim}" d="{in_d}" fill="{col}" filter="url(#ink-bead)"/></g>'
-            f'</g>'
+            f'<g opacity="{th["rain_w1_op"]}"><circle class="r-w1" style="{anim}" cx="0" cy="0" r="28" fill="none" stroke="{col}" stroke-width="1.35" vector-effect="non-scaling-stroke"/></g>'
+            f'<g opacity="{th["rain_w2_op"]}"><circle class="r-w2" style="{anim}" cx="0" cy="0" r="28" fill="none" stroke="{col}" stroke-width="1.0" vector-effect="non-scaling-stroke"/></g>'
+            f'<g opacity="{th["rain_w3_op"]}"><circle class="r-w3" style="{anim}" cx="0" cy="0" r="28" fill="none" stroke="{col}" stroke-width="0.7" vector-effect="non-scaling-stroke"/></g>'
+            f'<g opacity="{th["rain_in_op"]}"><circle class="r-in" style="{anim}" cx="0" cy="0" r="6" fill="{col}" filter="url(#ink-bead)"/></g>'
             f'</g>'
         )
     parts.append('</g>')
