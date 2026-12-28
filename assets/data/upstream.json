@@ -32,22 +32,17 @@
    "stars": 8
   }
  ],
- "open_prs": 22,
+ "open_prs": 19,
  "open_repos": [
   {
    "count": 1,
    "name": "AtsushiSakai/PythonRobotics",
-   "stars": 31206
+   "stars": 31216
   },
   {
    "count": 1,
    "name": "assimp/assimp",
    "stars": 13412
-  },
-  {
-   "count": 3,
-   "name": "stack-of-tasks/pinocchio",
-   "stars": 3957
   },
   {
    "count": 1,
@@ -135,5 +130,5 @@
    "stars": 16
   }
  ],
- "total_repos": 26
+ "total_repos": 25
 }
