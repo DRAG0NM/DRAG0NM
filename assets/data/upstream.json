@@ -1,6 +1,11 @@
 {
- "merged_prs": 7,
+ "merged_prs": 8,
  "merged_repos": [
+  {
+   "count": 1,
+   "name": "ros-controls/ros2_controllers",
+   "stars": 888
+  },
   {
    "count": 1,
    "name": "ros-perception/vision_opencv",
@@ -32,17 +37,17 @@
    "stars": 8
   }
  ],
- "open_prs": 19,
+ "open_prs": 18,
  "open_repos": [
   {
    "count": 1,
    "name": "AtsushiSakai/PythonRobotics",
-   "stars": 31249
+   "stars": 31257
   },
   {
    "count": 1,
    "name": "assimp/assimp",
-   "stars": 13413
+   "stars": 13415
   },
   {
    "count": 1,
@@ -57,17 +62,12 @@
   {
    "count": 1,
    "name": "ros-controls/ros2_control",
-   "stars": 1111
+   "stars": 1114
   },
   {
    "count": 1,
    "name": "ros-perception/image_pipeline",
    "stars": 983
-  },
-  {
-   "count": 1,
-   "name": "ros-controls/ros2_controllers",
-   "stars": 888
   },
   {
    "count": 1,
@@ -82,7 +82,7 @@
   {
    "count": 1,
    "name": "ros2/rclpy",
-   "stars": 491
+   "stars": 492
   },
   {
    "count": 1,

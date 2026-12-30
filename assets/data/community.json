@@ -1,11 +1,11 @@
 {
  "answers": 3,
  "comments": 278,
- "commits": 1027,
+ "commits": 1028,
  "discussion_comments": 71,
  "discussions": 32,
  "issues": 164,
- "merged": 91,
+ "merged": 92,
  "prs": 118,
  "repos": [
   "assimp/assimp",
