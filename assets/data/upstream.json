@@ -1,6 +1,16 @@
 {
- "merged_prs": 8,
+ "merged_prs": 12,
  "merged_repos": [
+  {
+   "count": 1,
+   "name": "LinuxCNC/linuxcnc",
+   "stars": 2602
+  },
+  {
+   "count": 1,
+   "name": "ros-controls/ros2_control",
+   "stars": 1116
+  },
   {
    "count": 1,
    "name": "ros-controls/ros2_controllers",
@@ -9,7 +19,17 @@
   {
    "count": 1,
    "name": "ros-perception/vision_opencv",
-   "stars": 673
+   "stars": 674
+  },
+  {
+   "count": 1,
+   "name": "ros2/rviz",
+   "stars": 508
+  },
+  {
+   "count": 1,
+   "name": "ros-industrial/ros2_canopen",
+   "stars": 296
   },
   {
    "count": 2,
@@ -37,52 +57,77 @@
    "stars": 8
   }
  ],
- "open_prs": 18,
+ "open_prs": 37,
  "open_repos": [
+  {
+   "count": 11,
+   "name": "opencv/opencv",
+   "stars": 92367
+  },
   {
    "count": 1,
    "name": "AtsushiSakai/PythonRobotics",
-   "stars": 31257
+   "stars": 31272
   },
   {
    "count": 1,
+   "name": "ArduPilot/ardupilot",
+   "stars": 16705
+  },
+  {
+   "count": 2,
    "name": "assimp/assimp",
-   "stars": 13415
+   "stars": 13414
   },
   {
    "count": 1,
+   "name": "jbeder/yaml-cpp",
+   "stars": 6142
+  },
+  {
+   "count": 2,
    "name": "eProsima/Fast-DDS",
    "stars": 2976
   },
   {
    "count": 1,
-   "name": "eclipse-cyclonedds/cyclonedds",
-   "stars": 1388
+   "name": "acados/acados",
+   "stars": 1560
   },
   {
    "count": 1,
-   "name": "ros-controls/ros2_control",
-   "stars": 1114
+   "name": "eclipse-cyclonedds/cyclonedds",
+   "stars": 1389
   },
   {
    "count": 1,
    "name": "ros-perception/image_pipeline",
-   "stars": 983
+   "stars": 984
+  },
+  {
+   "count": 1,
+   "name": "ros-controls/ros2_controllers",
+   "stars": 888
+  },
+  {
+   "count": 1,
+   "name": "ros2/rclcpp",
+   "stars": 836
   },
   {
    "count": 1,
    "name": "ros2/demos",
-   "stars": 662
+   "stars": 663
   },
   {
    "count": 1,
-   "name": "ros2/rviz",
-   "stars": 509
+   "name": "ros2/rmw_zenoh",
+   "stars": 518
   },
   {
    "count": 1,
    "name": "ros2/rclpy",
-   "stars": 492
+   "stars": 493
   },
   {
    "count": 1,
@@ -100,9 +145,14 @@
    "stars": 234
   },
   {
-   "count": 1,
+   "count": 2,
    "name": "eProsima/Micro-XRCE-DDS-Agent",
-   "stars": 215
+   "stars": 216
+  },
+  {
+   "count": 1,
+   "name": "ros2/rmw_fastrtps",
+   "stars": 211
   },
   {
    "count": 1,
@@ -130,5 +180,5 @@
    "stars": 16
   }
  ],
- "total_repos": 25
+ "total_repos": 33
 }
