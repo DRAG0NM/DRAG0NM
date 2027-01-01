@@ -9,7 +9,7 @@
   {
    "count": 1,
    "name": "ros-controls/ros2_control",
-   "stars": 1116
+   "stars": 1115
   },
   {
    "count": 1,
@@ -57,17 +57,27 @@
    "stars": 8
   }
  ],
- "open_prs": 37,
+ "open_prs": 45,
  "open_repos": [
   {
    "count": 11,
    "name": "opencv/opencv",
-   "stars": 92367
+   "stars": 92422
   },
   {
    "count": 1,
    "name": "AtsushiSakai/PythonRobotics",
-   "stars": 31272
+   "stars": 31290
+  },
+  {
+   "count": 1,
+   "name": "matplotlib/matplotlib",
+   "stars": 23613
+  },
+  {
+   "count": 1,
+   "name": "alibaba/MNN",
+   "stars": 16893
   },
   {
    "count": 1,
@@ -75,14 +85,24 @@
    "stars": 16705
   },
   {
-   "count": 2,
+   "count": 3,
    "name": "assimp/assimp",
-   "stars": 13414
+   "stars": 13415
   },
   {
    "count": 1,
    "name": "jbeder/yaml-cpp",
-   "stars": 6142
+   "stars": 6143
+  },
+  {
+   "count": 1,
+   "name": "libigl/libigl",
+   "stars": 5157
+  },
+  {
+   "count": 1,
+   "name": "mikedh/trimesh",
+   "stars": 3817
   },
   {
    "count": 2,
@@ -101,6 +121,11 @@
   },
   {
    "count": 1,
+   "name": "ros-controls/ros2_control",
+   "stars": 1115
+  },
+  {
+   "count": 1,
    "name": "ros-perception/image_pipeline",
    "stars": 984
   },
@@ -112,12 +137,17 @@
   {
    "count": 1,
    "name": "ros2/rclcpp",
-   "stars": 836
+   "stars": 835
   },
   {
    "count": 1,
    "name": "ros2/demos",
    "stars": 663
+  },
+  {
+   "count": 1,
+   "name": "coin-or/CppAD",
+   "stars": 598
   },
   {
    "count": 1,
@@ -138,6 +168,11 @@
    "count": 1,
    "name": "ros-drivers/joystick_drivers",
    "stars": 276
+  },
+  {
+   "count": 1,
+   "name": "gbionics/idyntree",
+   "stars": 241
   },
   {
    "count": 1,
@@ -162,7 +197,7 @@
   {
    "count": 1,
    "name": "ros2/geometry2",
-   "stars": 160
+   "stars": 159
   },
   {
    "count": 1,
@@ -180,5 +215,5 @@
    "stars": 16
   }
  ],
- "total_repos": 33
+ "total_repos": 39
 }
