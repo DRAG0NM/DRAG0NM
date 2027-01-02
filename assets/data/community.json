@@ -1,17 +1,17 @@
 {
  "answers": 3,
  "comments": 292,
- "commits": 1043,
+ "commits": 1044,
  "discussion_comments": 71,
  "discussions": 32,
  "issues": 164,
  "merged": 96,
- "prs": 150,
+ "prs": 163,
  "repos": [
+  "pika/pika",
   "assimp/assimp",
-  "matplotlib/matplotlib",
-  "LinuxCNC/linuxcnc",
-  "opencv/opencv"
+  "libgit2/libgit2",
+  "numpy/numpy"
  ],
  "reviews": 23
 }

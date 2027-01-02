@@ -4,12 +4,12 @@
   {
    "count": 1,
    "name": "LinuxCNC/linuxcnc",
-   "stars": 2602
+   "stars": 2605
   },
   {
    "count": 1,
    "name": "ros-controls/ros2_control",
-   "stars": 1115
+   "stars": 1117
   },
   {
    "count": 1,
@@ -57,37 +57,72 @@
    "stars": 8
   }
  ],
- "open_prs": 45,
+ "open_prs": 57,
  "open_repos": [
   {
    "count": 11,
    "name": "opencv/opencv",
-   "stars": 92422
+   "stars": 92477
+  },
+  {
+   "count": 1,
+   "name": "numpy/numpy",
+   "stars": 33831
+  },
+  {
+   "count": 1,
+   "name": "tqdm/tqdm",
+   "stars": 31402
   },
   {
    "count": 1,
    "name": "AtsushiSakai/PythonRobotics",
-   "stars": 31290
+   "stars": 31303
   },
   {
    "count": 1,
    "name": "matplotlib/matplotlib",
-   "stars": 23613
+   "stars": 23619
   },
   {
    "count": 1,
+   "name": "python/mypy",
+   "stars": 20801
+  },
+  {
+   "count": 2,
    "name": "alibaba/MNN",
-   "stars": 16893
+   "stars": 16915
   },
   {
    "count": 1,
    "name": "ArduPilot/ardupilot",
-   "stars": 16705
+   "stars": 16712
+  },
+  {
+   "count": 1,
+   "name": "scipy/scipy",
+   "stars": 15387
   },
   {
    "count": 3,
    "name": "assimp/assimp",
-   "stars": 13415
+   "stars": 13421
+  },
+  {
+   "count": 1,
+   "name": "libgit2/libgit2",
+   "stars": 10685
+  },
+  {
+   "count": 1,
+   "name": "sphinx-doc/sphinx",
+   "stars": 8137
+  },
+  {
+   "count": 1,
+   "name": "scikit-image/scikit-image",
+   "stars": 6669
   },
   {
    "count": 1,
@@ -97,12 +132,17 @@
   {
    "count": 1,
    "name": "libigl/libigl",
-   "stars": 5157
+   "stars": 5158
+  },
+  {
+   "count": 1,
+   "name": "pika/pika",
+   "stars": 3904
   },
   {
    "count": 1,
    "name": "mikedh/trimesh",
-   "stars": 3817
+   "stars": 3823
   },
   {
    "count": 2,
@@ -111,8 +151,18 @@
   },
   {
    "count": 1,
+   "name": "h5py/h5py",
+   "stars": 2271
+  },
+  {
+   "count": 1,
+   "name": "flexible-collision-library/fcl",
+   "stars": 1787
+  },
+  {
+   "count": 1,
    "name": "acados/acados",
-   "stars": 1560
+   "stars": 1561
   },
   {
    "count": 1,
@@ -122,7 +172,7 @@
   {
    "count": 1,
    "name": "ros-controls/ros2_control",
-   "stars": 1115
+   "stars": 1117
   },
   {
    "count": 1,
@@ -201,6 +251,11 @@
   },
   {
    "count": 1,
+   "name": "colcon/colcon-core",
+   "stars": 134
+  },
+  {
+   "count": 1,
    "name": "ros/angles",
    "stars": 68
   },
@@ -215,5 +270,5 @@
    "stars": 16
   }
  ],
- "total_repos": 39
+ "total_repos": 50
 }
